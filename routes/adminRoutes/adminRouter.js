@@ -14,6 +14,7 @@ adminRoute.use(authenticate, restrictToAdmin);
 //GET
 adminRoute.get("/users", adminController.getAllUser);
 adminRoute.get("/doctors", adminController.getAllDoctor);
+adminRoute.get("/bookings", adminController.getAllBookings);
 
 //POST
 adminRoute.post("/services", adminController.createService);

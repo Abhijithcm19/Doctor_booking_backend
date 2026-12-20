@@ -4,6 +4,7 @@ import UserModel from "../../models/UserSchema.js";
 import DoctorModel from "../../models/DoctorSchema.js";
 import asyncHandler from "express-async-handler";
 import Service from "../../models/ServiceSchema.js";
+import BookingModel from "../../models/BookingSchema.js";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -110,6 +111,23 @@ export async function getAllDoctor(req, res) {
   }
 }
 
+export const getAllBookings = async (req, res) => {
+  try {
+    const bookings = await BookingModel.find()
+      .select("-razorpay_signature")
+      .populate("user", "name email photo")
+      .populate("doctor", "name")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({ success: true, data: bookings });
+  } catch (error) {
+    console.error("Error fetching bookings:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch bookings" });
+  }
+};
+
 export const doctorApproval = async (req, res) => {
   try {
     const { id } = req.params;
@@ -193,10 +211,10 @@ export const getAllServices = async (req, res) => {
 export const updateService = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, isBlocked } = req.body;
+    const { name, discription, isBlocked } = req.body;
     const updatedService = await Service.findByIdAndUpdate(
       id,
-      { name, isBlocked },
+      { name, discription, isBlocked },
       { new: true }
     );
     if (!updatedService) {
