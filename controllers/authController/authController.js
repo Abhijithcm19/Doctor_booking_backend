@@ -10,6 +10,7 @@ dotenv.config();
 
 const OTP_VALID_MS = 10 * 60 * 1000;
 const MAX_RESET_ATTEMPTS = 5;
+const MAIL_FAILED = "Could not send the OTP email. Please try again later";
 
 // Doctors and patients are separate collections. Update whichever account
 // matches; doctors come first, as in login
@@ -145,8 +146,10 @@ export async function register(req, res) {
       { upsert: true }
     );
 
-    await sendOtpEmail(email, otp);
     console.log("OTP code:", otp);
+    if (!(await sendOtpEmail(email, otp))) {
+      return res.status(502).send({ error: MAIL_FAILED });
+    }
 
     return res.status(200).send({ msg: "OTP sent to your email" });
   } catch (error) {
@@ -222,8 +225,10 @@ export async function resendOTP(req, res) {
         .send({ error: "Signup expired. Please sign up again" });
     }
 
-    await sendOtpEmail(email, newOTP);
-    console.log("New OTP code sent:", newOTP);
+    console.log("New OTP code:", newOTP);
+    if (!(await sendOtpEmail(email, newOTP))) {
+      return res.status(502).send({ error: MAIL_FAILED });
+    }
 
     return res.status(200).send({ msg: "New OTP sent to your email" });
   } catch (error) {
@@ -294,7 +299,9 @@ export async function forgotPassword(req, res) {
 
     console.log("otp: ", otp);
 
-    await sendOtpEmail(email, otp);
+    if (!(await sendOtpEmail(email, otp))) {
+      return res.status(502).send({ error: MAIL_FAILED });
+    }
 
     return res.status(200).send({ msg: "OTP sent to your email" });
   } catch (error) {

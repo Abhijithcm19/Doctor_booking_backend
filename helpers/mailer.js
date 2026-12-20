@@ -4,15 +4,42 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Render's free plan blocks the Gmail SMTP ports, so the live site sends through
+// the SMTP_* provider (Brevo, port 2525). Without SMTP_HOST, Gmail is used.
+function createTransporter() {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL, EMAIL_PASSWORD } =
+    process.env;
+  const timeouts = {
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
+  };
+
+  if (!SMTP_HOST) {
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: EMAIL, pass: EMAIL_PASSWORD },
+      ...timeouts,
+    });
+  }
+
+  const port = Number(SMTP_PORT) || 2525;
+  const secure = port === 465;
+
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port,
+    secure,
+    requireTLS: !secure,
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+    ...timeouts,
+  });
+}
+
+// Returns false when the email could not be sent
 export async function sendOtpEmail(toEmail, otp) {
     try {
-      const transporter = nodemailer.createTransport({
-        service: 'gmail', 
-        auth: {
-          user: process.env.EMAIL,
-          pass: process.env.EMAIL_PASSWORD,
-        },
-      });
+      const transporter = createTransporter();
   
       const mailGenerator = new Mailgen({
         theme: 'default',
@@ -40,9 +67,11 @@ const email = {
   
       await transporter.sendMail(mailOptions);
   
-      console.log('OTP email sent successfully',otp);
+      console.log('OTP email sent successfully');
+      return true;
     } catch (error) {
       console.error('Error sending OTP email:', error);
+      return false;
     }
   }
   
