@@ -9,6 +9,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const OTP_VALID_MS = 10 * 60 * 1000;
+const MAX_RESET_ATTEMPTS = 5;
 
 export function generateToken(user) {
   const token = jwt.sign(
@@ -53,6 +54,12 @@ export async function login(req, res) {
       return res
         .status(401)
         .json({ status: false, message: "Invalid credentials" });
+    }
+
+    if (user.isBlocked) {
+      return res
+        .status(403)
+        .json({ status: false, message: "Your account has been blocked" });
     }
 
     const token = generateToken(user);
@@ -259,6 +266,7 @@ export async function forgotPassword(req, res) {
     console.log("otp: ", otp);
     user.resetOTP = otp;
     user.resetOTPExpiration = Date.now() + 5 * 60 * 1000;
+    user.resetOTPAttempts = 0;
     await user.save();
 
     await sendOtpEmail(email, otp);
@@ -276,23 +284,36 @@ export async function resetPassword(req, res) {
   try {
     const { email, otp, newPassword } = req.body;
 
-    const user = await UserModel.findOne({
-      email,
-      resetOTP: otp,
-      resetOTPExpiration: { $gt: Date.now() },
-    });
-
-    if (!user) {
-      return res.status(400).send({ error: "Invalid or expired OTP" });
+    if (
+      typeof email !== "string" ||
+      typeof otp !== "string" ||
+      typeof newPassword !== "string" ||
+      !newPassword
+    ) {
+      return res
+        .status(400)
+        .send({ error: "Email, OTP and new password are required" });
     }
 
-    if (user.resetOTP !== otp) {
-      return res.status(400).send({ error: "Invalid OTP" });
+    // Count every try, so the OTP can't be guessed
+    const user = await UserModel.findOneAndUpdate(
+      {
+        email,
+        resetOTPExpiration: { $gt: Date.now() },
+        resetOTPAttempts: { $lt: MAX_RESET_ATTEMPTS },
+      },
+      { $inc: { resetOTPAttempts: 1 } },
+      { new: true }
+    ).select("+resetOTP");
+
+    if (!user || user.resetOTP !== otp) {
+      return res.status(400).send({ error: "Invalid or expired OTP" });
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
     user.resetOTP = undefined;
     user.resetOTPExpiration = undefined;
+    user.resetOTPAttempts = undefined;
     await user.save();
 
     return res.status(200).send({ msg: "Password reset successfully" });

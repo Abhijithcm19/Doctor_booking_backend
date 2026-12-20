@@ -26,6 +26,11 @@ const UserSchema = new mongoose.Schema(
     },
     gender: { type: String, enum: ["male", "female", "other"] },
     bloodType: { type: String },
+
+    // Password reset; select: false keeps these out of every API response
+    resetOTP: { type: String, select: false },
+    resetOTPExpiration: { type: Date, select: false },
+    resetOTPAttempts: { type: Number, select: false },
     appointments: [{ type: mongoose.Types.ObjectId, ref: "Appointment" }],
     notification: {
       type: Array,
