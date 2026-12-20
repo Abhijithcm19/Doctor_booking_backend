@@ -3,6 +3,7 @@ import BookingModel from "../../models/BookingSchema.js";
 import mongoose from "mongoose";
 import Service from "../../models/ServiceSchema.js";
 import { pickFields } from "../../helpers/pickFields.js";
+import { withPatientCounts } from "../../helpers/patientCounts.js";
 
 // Fields a doctor may change on their own profile (never role, isApproved, ...)
 const EDITABLE_DOCTOR_FIELDS = [
@@ -99,7 +100,11 @@ export async function getAllDoctor(req, res) {
     if (doctors && doctors.length > 0) {
       res
         .status(200)
-        .send({ success: true, msg: "Doctors Found...!", data: doctors });
+        .send({
+          success: true,
+          msg: "Doctors Found...!",
+          data: await withPatientCounts(doctors),
+        });
     } else {
       res.status(404).send({ success: false, msg: "No doctors found...!" });
     }
@@ -211,7 +216,7 @@ export const getDoctorsByService = async (req, res) => {
         .json({ message: "No doctors found for this service" });
     }
 
-    res.status(200).json({ doctors });
+    res.status(200).json({ doctors: await withPatientCounts(doctors) });
   } catch (error) {
     res
       .status(500)
