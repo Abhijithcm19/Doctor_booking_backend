@@ -1,11 +1,14 @@
 import UserModel from "../../models/UserSchema.js";
 import DoctorModel from "../../models/DoctorSchema.js";
+import PendingSignup from "../../models/PendingSignupSchema.js";
 import { sendOtpEmail, registerMail } from "../../helpers/mailer.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import otpGenerator from "otp-generator";
 import dotenv from "dotenv";
 dotenv.config();
+
+const OTP_VALID_MS = 10 * 60 * 1000;
 
 export function generateToken(user) {
   const token = jwt.sign(
@@ -75,6 +78,10 @@ export async function register(req, res) {
   try {
     const { name, password, photo, email, role, gender } = req.body;
 
+    if (typeof email !== "string" || !email) {
+      return res.status(400).send({ error: "Email is required" });
+    }
+
     const existingUserPatient = await UserModel.findOne({
       $or: [{ name }, { email }],
     });
@@ -103,16 +110,21 @@ export async function register(req, res) {
       gender,
     };
 
-    req.app.locals.registrationData = registrationData;
-
-    req.app.locals.OTP = otpGenerator.generate(6, {
+    const otp = otpGenerator.generate(6, {
       lowerCaseAlphabets: false,
       upperCaseAlphabets: false,
       specialChars: false,
     });
 
-    await sendOtpEmail(email, req.app.locals.OTP);
-    console.log("OTP code:", req.app.locals.OTP);
+    // One pending signup per email, so simultaneous signups don't mix
+    await PendingSignup.findOneAndUpdate(
+      { email },
+      { $set: { otp, registrationData, expiresAt: Date.now() + OTP_VALID_MS } },
+      { upsert: true }
+    );
+
+    await sendOtpEmail(email, otp);
+    console.log("OTP code:", otp);
 
     return res.status(200).send({ msg: "OTP sent to your email" });
   } catch (error) {
@@ -123,17 +135,22 @@ export async function register(req, res) {
 
 export async function verifyOTP(req, res) {
   try {
-    const { otp } = req.body;
+    const { email, otp } = req.body;
 
-    const storedOTP = req.app.locals.OTP;
-
-    if (!storedOTP || storedOTP !== otp) {
+    if (typeof email !== "string" || typeof otp !== "string") {
       return res.status(400).send({ error: "Invalid OTP" });
     }
 
-    req.app.locals.OTP = null;
+    const pending = await PendingSignup.findOne({
+      email,
+      expiresAt: { $gt: Date.now() },
+    });
 
-    const registrationData = req.app.locals.registrationData;
+    if (!pending || pending.otp !== otp) {
+      return res.status(400).send({ error: "Invalid OTP" });
+    }
+
+    const registrationData = pending.registrationData;
 
     const { role } = registrationData;
 
@@ -147,6 +164,7 @@ export async function verifyOTP(req, res) {
     }
 
     await newUser.save();
+    await pending.deleteOne();
 
     return res
       .status(200)
@@ -161,13 +179,26 @@ export async function resendOTP(req, res) {
   try {
     const email = req.body.email;
 
+    if (typeof email !== "string") {
+      return res.status(400).send({ error: "Email is required" });
+    }
+
     const newOTP = otpGenerator.generate(6, {
       lowerCaseAlphabets: false,
       upperCaseAlphabets: false,
       specialChars: false,
     });
 
-    req.app.locals.OTP = newOTP;
+    const pending = await PendingSignup.findOneAndUpdate(
+      { email, expiresAt: { $gt: Date.now() } },
+      { $set: { otp: newOTP, expiresAt: Date.now() + OTP_VALID_MS } }
+    );
+
+    if (!pending) {
+      return res
+        .status(404)
+        .send({ error: "Signup expired. Please sign up again" });
+    }
 
     await sendOtpEmail(email, newOTP);
     console.log("New OTP code sent:", newOTP);

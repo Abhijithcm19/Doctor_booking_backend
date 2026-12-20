@@ -28,6 +28,17 @@ export const authenticate = (req, res, next) => {
   }
 };
 
+// Allow the request only when the id in the URL is the logged-in user's own id
+export const restrictToSelf = (param) => (req, res, next) => {
+  if (!req.userId || req.params[param] !== req.userId) {
+    return res
+      .status(403)
+      .json({ success: false, message: "You're not authorized" });
+  }
+
+  next();
+};
+
 export const restrict = (roles) => (req, res, next) => {
   const userRole = req.role;
 
