@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
+import bcrypt from "bcrypt";
 import UserModel from "../../models/UserSchema.js";
 import BookingModel from "../../models/BookingSchema.js";
 import DoctorModel from "../../models/DoctorSchema.js";
 import ContactForm from "../../models/ContactSchema.js";
+import { pickFields } from "../../helpers/pickFields.js";
 
 import dotenv from "dotenv";
 dotenv.config();
@@ -19,20 +21,52 @@ export async function verifyUser(req, res, next) {
   }
 }
 
+// Fields a patient may change on their own profile (never role, isBlocked, ...)
+const EDITABLE_USER_FIELDS = ["name", "phone", "photo", "gender", "bloodType"];
+
 export async function updateUser(req, res) {
   const id = req.params.id;
+
+  if (id !== req.userId) {
+    return res
+      .status(403)
+      .send({ success: false, message: "You can only update your own profile" });
+  }
+
   try {
+    const updates = pickFields(req.body, EDITABLE_USER_FIELDS);
+
+    // An empty password field means "keep the current password"
+    const { password } = req.body;
+    if (password) {
+      if (typeof password !== "string" || password.length < 8) {
+        return res.status(400).send({
+          success: false,
+          message: "Password should be at least 8 characters",
+        });
+      }
+      updates.password = await bcrypt.hash(password, 10);
+    }
+
     const updateUser = await UserModel.findByIdAndUpdate(
       id,
-      { $set: req.body },
+      { $set: updates },
       { new: true }
-    );
+    ).select("-password");
+
+    if (!updateUser) {
+      return res
+        .status(404)
+        .send({ success: false, message: "User not found" });
+    }
 
     res
       .status(200)
       .send({ success: true, msg: "Record Updated...!", data: updateUser });
   } catch (error) {
-    res.status(500).send({ msg: "failed to Updated...!" });
+    res
+      .status(500)
+      .send({ msg: "failed to Updated...!", message: "Failed to update profile" });
   }
 }
 

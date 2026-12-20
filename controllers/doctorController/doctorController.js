@@ -2,17 +2,40 @@ import DoctorModel from "../../models/DoctorSchema.js";
 import BookingModel from "../../models/BookingSchema.js";
 import mongoose from "mongoose";
 import Service from "../../models/ServiceSchema.js";
+import { pickFields } from "../../helpers/pickFields.js";
+
+// Fields a doctor may change on their own profile (never role, isApproved, ...)
+const EDITABLE_DOCTOR_FIELDS = [
+  "name",
+  "email",
+  "phone",
+  "photo",
+  "ticketPrice",
+  "specialization",
+  "bio",
+  "about",
+  "qualifications",
+  "experiences",
+  "timeSlots",
+];
 
 export const updateDoctor = async (req, res) => {
   const doctorId = req.params.id;
-  const updatedDoctorData = req.body;
+
+  if (doctorId !== req.userId) {
+    return res
+      .status(403)
+      .json({ message: "You can only update your own profile" });
+  }
 
   try {
+    const updatedDoctorData = pickFields(req.body, EDITABLE_DOCTOR_FIELDS);
+
     const updatedDoctor = await DoctorModel.findByIdAndUpdate(
       doctorId,
-      updatedDoctorData,
+      { $set: updatedDoctorData },
       { new: true }
-    );
+    ).select("-password");
 
     if (!updatedDoctor) {
       return res.status(404).json({ message: "Doctor not found" });
