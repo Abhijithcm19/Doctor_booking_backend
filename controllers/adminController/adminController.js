@@ -101,13 +101,7 @@ export async function getAllDoctor(req, res) {
       doctors = await DoctorModel.find({}).select("-password");
     }
 
-    if (doctors && doctors.length > 0) {
-      res
-        .status(200)
-        .send({ success: true, msg: "Doctors Found...!", data: doctors });
-    } else {
-      res.status(404).send({ success: false, msg: "No doctors found...!" });
-    }
+    res.status(200).send({ success: true, data: doctors });
   } catch (error) {
     console.error("Error fetching doctors:", error);
     res

@@ -11,6 +11,21 @@ dotenv.config();
 const OTP_VALID_MS = 10 * 60 * 1000;
 const MAX_RESET_ATTEMPTS = 5;
 
+// Doctors and patients are separate collections. Update whichever account
+// matches; doctors come first, as in login
+async function updateAccount(filter, update) {
+  const options = { new: true };
+
+  return (
+    (await DoctorModel.findOneAndUpdate(filter, update, options).select(
+      "+resetOTP"
+    )) ||
+    (await UserModel.findOneAndUpdate(filter, update, options).select(
+      "+resetOTP"
+    ))
+  );
+}
+
 export function generateToken(user) {
   const token = jwt.sign(
     {
@@ -252,10 +267,8 @@ export async function forgotPassword(req, res) {
   try {
     const { email } = req.body;
 
-    const user = await UserModel.findOne({ email });
-
-    if (!user) {
-      return res.status(404).send({ error: "User not found" });
+    if (typeof email !== "string" || !email) {
+      return res.status(400).send({ error: "Email is required" });
     }
 
     const otp = otpGenerator.generate(6, {
@@ -263,11 +276,23 @@ export async function forgotPassword(req, res) {
       upperCaseAlphabets: false,
       specialChars: false,
     });
+
+    const account = await updateAccount(
+      { email },
+      {
+        $set: {
+          resetOTP: otp,
+          resetOTPExpiration: Date.now() + 5 * 60 * 1000,
+          resetOTPAttempts: 0,
+        },
+      }
+    );
+
+    if (!account) {
+      return res.status(404).send({ error: "User not found" });
+    }
+
     console.log("otp: ", otp);
-    user.resetOTP = otp;
-    user.resetOTPExpiration = Date.now() + 5 * 60 * 1000;
-    user.resetOTPAttempts = 0;
-    await user.save();
 
     await sendOtpEmail(email, otp);
 
@@ -296,25 +321,26 @@ export async function resetPassword(req, res) {
     }
 
     // Count every try, so the OTP can't be guessed
-    const user = await UserModel.findOneAndUpdate(
+    const account = await updateAccount(
       {
         email,
         resetOTPExpiration: { $gt: Date.now() },
         resetOTPAttempts: { $lt: MAX_RESET_ATTEMPTS },
       },
-      { $inc: { resetOTPAttempts: 1 } },
-      { new: true }
-    ).select("+resetOTP");
+      { $inc: { resetOTPAttempts: 1 } }
+    );
 
-    if (!user || user.resetOTP !== otp) {
+    if (!account || account.resetOTP !== otp) {
       return res.status(400).send({ error: "Invalid or expired OTP" });
     }
 
-    user.password = await bcrypt.hash(newPassword, 10);
-    user.resetOTP = undefined;
-    user.resetOTPExpiration = undefined;
-    user.resetOTPAttempts = undefined;
-    await user.save();
+    await account.constructor.updateOne(
+      { _id: account._id },
+      {
+        $set: { password: await bcrypt.hash(newPassword, 10) },
+        $unset: { resetOTP: 1, resetOTPExpiration: 1, resetOTPAttempts: 1 },
+      }
+    );
 
     return res.status(200).send({ msg: "Password reset successfully" });
   } catch (error) {

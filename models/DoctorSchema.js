@@ -58,6 +58,12 @@ const DoctorSchema = new mongoose.Schema({
     default: "pending",
   },
   isBlocked: { type: Boolean, required: true, default: false },
+
+  // Password reset; select: false keeps these out of every API response
+  resetOTP: { type: String, select: false },
+  resetOTPExpiration: { type: Date, select: false },
+  resetOTPAttempts: { type: Number, select: false },
+
   appointments: [{ type: mongoose.Types.ObjectId, ref: "Appointment" }],
 });
 
