@@ -89,7 +89,7 @@ export async function getAllDoctor(req, res) {
           { name: { $regex: query, $options: "i" } },
           { specialization: { $regex: query, $options: "i" } },
         ],
-      });
+      }).select("-password");
     } else {
       doctors = await DoctorModel.find({ isApproved: "approved" }).select(
         "-password"
@@ -158,9 +158,12 @@ export const getUserAppointments = async (req, res) => {
           from: "users",
           localField: "user",
           foreignField: "_id",
+          // Only what the dashboard shows, never the password hash
+          pipeline: [{ $project: { name: 1, gender: 1, photo: 1 } }],
           as: "userDetails",
         },
       },
+      { $project: { slotKeys: 0, razorpay_signature: 0 } },
     ];
 
     const bookings = await BookingModel.aggregate(pipeline);
@@ -197,19 +200,10 @@ export const getDoctorsByService = async (req, res) => {
       return res.status(400).json({ message: "Invalid Service ID" });
     }
 
-    const doctors = await DoctorModel.aggregate([
-      {
-        $match: { specialization: new mongoose.Types.ObjectId(serviceId) },
-      },
-      {
-        $lookup: {
-          from: "services",
-          localField: "specialization",
-          foreignField: "_id",
-          as: "specializationDetails",
-        },
-      },
-    ]);
+    const doctors = await DoctorModel.find({
+      specialization: serviceId,
+      isApproved: "approved",
+    }).select("-password");
 
     if (!doctors || doctors.length === 0) {
       return res

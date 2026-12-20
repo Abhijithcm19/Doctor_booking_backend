@@ -11,8 +11,8 @@ patientRoute.put('/:id',authenticate, restrict(["patient"]),patientController.up
 patientRoute.delete('/:id',authenticate, restrict(["patient"]), restrictToSelf("id"),patientController.deleteUser)
 patientRoute.get('/profile/me',authenticate, restrict(["patient"]),patientController.getUserProfile)
 patientRoute.get('/my-appointments/:userId', authenticate, restrictToSelf("userId"), patientController.getUserAppointments);
-patientRoute.post('/payments', authenticate,createOrder);
-patientRoute.post('/paymentverification',authenticate, verifyPayment);
+patientRoute.post('/payments', authenticate, restrict(["patient"]), createOrder);
+patientRoute.post('/paymentverification',authenticate, restrict(["patient"]), verifyPayment);
 patientRoute.post('/get-all-notification',authenticate,  patientController.getAllNotification);
 patientRoute.post('/available-slots',authenticate,getAvailableSlot);
 patientRoute.post('/submitForm',patientController.submitContactForm);

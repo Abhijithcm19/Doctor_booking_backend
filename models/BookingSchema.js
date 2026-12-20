@@ -24,6 +24,7 @@ const bookingSchema = new mongoose.Schema(
     razorpay_order_id: {
       type: String,
       required: true,
+      unique: true,
     },
     razorpay_payment_id: {
       type: String,
@@ -39,6 +40,13 @@ const bookingSchema = new mongoose.Schema(
         endTime: { type: String },
       },
     ],
+    // See helpers/slots.js; unique, so two bookings can't overlap
+    slotKeys: {
+      type: [String],
+      default: undefined,
+      select: false,
+      index: { unique: true, sparse: true },
+    },
     dateOfPayment: {
       type: Date,
       default: Date,

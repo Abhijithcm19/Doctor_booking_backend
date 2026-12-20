@@ -147,9 +147,12 @@ export const getUserAppointments = async (req, res) => {
           from: "doctors",
           localField: "doctor",
           foreignField: "_id",
+          // Only what the bookings page shows, never the password hash
+          pipeline: [{ $project: { name: 1, photo: 1, qualifications: 1 } }],
           as: "doctorDetails",
         },
       },
+      { $project: { slotKeys: 0, razorpay_signature: 0 } },
     ]);
 
     if (!bookings || bookings.length === 0) {
@@ -169,7 +172,7 @@ export const getUserAppointments = async (req, res) => {
 
 export const getAllNotification = async (req, res) => {
   try {
-    const user = await UserModel.findById({ _id: req.body.userId });
+    const user = await UserModel.findById(req.userId).select("-password");
     const seennotification = user.seennotification;
     const notification = user.notification;
     seennotification.push(...notification);
