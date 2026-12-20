@@ -17,8 +17,10 @@ export async function adminLogin(req, res) {
     const adminEmail = process.env.ADMIN_EMAIL;
     const adminPassword = process.env.ADMIN_PASSWORD;
 
-    console.log("Received email:", email);
-    console.log("Received password:", password);
+    if (!adminEmail || !adminPassword) {
+      console.error("ADMIN_EMAIL or ADMIN_PASSWORD is not set");
+      return res.status(500).send({ error: "Internal server error" });
+    }
 
     if (email === adminEmail && password === adminPassword) {
       const token = jwt.sign(
@@ -45,7 +47,9 @@ export async function adminLogin(req, res) {
 
 export const getAllUser = async (req, res) => {
   try {
-    const getAllUser = await UserModel.find().sort({ createdAt: -1 });
+    const getAllUser = await UserModel.find()
+      .select("-password")
+      .sort({ createdAt: -1 });
 
     res.json({
       status: true,
@@ -53,6 +57,7 @@ export const getAllUser = async (req, res) => {
     });
   } catch (error) {
     console.log(error.message);
+    res.status(500).json({ status: false, error: "Internal server error" });
   }
 };
 
@@ -91,9 +96,9 @@ export async function getAllDoctor(req, res) {
           { name: { $regex: query, $options: "i" } },
           { specialization: { $regex: query, $options: "i" } },
         ],
-      });
+      }).select("-password");
     } else {
-      doctors = await DoctorModel.find({});
+      doctors = await DoctorModel.find({}).select("-password");
     }
 
     if (doctors && doctors.length > 0) {
@@ -116,7 +121,7 @@ export const doctorApproval = async (req, res) => {
     const { id } = req.params;
     console.log("Received request to toggle approval for doctor ID:", id);
 
-    const doctor = await DoctorModel.findById(id);
+    const doctor = await DoctorModel.findById(id).select("-password");
     if (!doctor) {
       return res
         .status(404)
@@ -128,7 +133,6 @@ export const doctorApproval = async (req, res) => {
     doctor.isApproved = updatedStatus;
     await doctor.save();
 
-    console.log("Doctor approval status updated:", doctor);
     res
       .status(200)
       .send({

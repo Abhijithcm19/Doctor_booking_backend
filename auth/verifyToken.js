@@ -18,6 +18,7 @@ export const authenticate = (req, res, next) => {
 
     req.userId = decoded.userId;
     req.role = decoded.role;
+    req.isAdmin = decoded.isAdmin === true;
 
     next();
   } catch (error) {
@@ -31,6 +32,17 @@ export const authenticate = (req, res, next) => {
 // Allow the request only when the id in the URL is the logged-in user's own id
 export const restrictToSelf = (param) => (req, res, next) => {
   if (!req.userId || req.params[param] !== req.userId) {
+    return res
+      .status(403)
+      .json({ success: false, message: "You're not authorized" });
+  }
+
+  next();
+};
+
+// Allow the request only with a token issued by the admin login
+export const restrictToAdmin = (req, res, next) => {
+  if (!req.isAdmin) {
     return res
       .status(403)
       .json({ success: false, message: "You're not authorized" });

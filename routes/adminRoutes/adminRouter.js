@@ -2,14 +2,20 @@ import { Router } from "express";
 const adminRoute = Router();
 
 import * as adminController from "../../controllers/adminController/adminController.js";
+import { authenticate, restrictToAdmin } from "../../auth/verifyToken.js";
+
+// Public: the services list is also shown on the patient pages
+adminRoute.get("/services", adminController.getAllServices);
+adminRoute.post("/login", adminController.adminLogin);
+
+// Every route below needs an admin token
+adminRoute.use(authenticate, restrictToAdmin);
 
 //GET
 adminRoute.get("/users", adminController.getAllUser);
 adminRoute.get("/doctors", adminController.getAllDoctor);
-adminRoute.get("/services", adminController.getAllServices);
 
 //POST
-adminRoute.post("/login", adminController.adminLogin);
 adminRoute.post("/services", adminController.createService);
 
 //PUT & DEL
